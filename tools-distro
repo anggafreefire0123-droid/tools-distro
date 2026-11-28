@@ -1,0 +1,311 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+GREEN='\033[1;32m'
+RED='\033[1;31m'
+RESET='\033[0m'
+
+# ==========================================
+# TOOLS-DISTRO
+# Created by Angga
+# Versi tools-distro: v1.0.0b
+# Versi repository: 2.6.0b
+
+# Mengecek apakah container sudah terpasang
+is_installed() {
+    local target="$1"
+    local distro
+
+    while IFS= read -r distro; do
+        if [ "$distro" = "$target" ]; then
+            return 0
+        fi
+    done < <(get_installed)
+
+    return 1
+}
+
+# Mengambil daftar container yang sudah terpasang
+get_installed() {
+    local base="$PREFIX/var/lib/proot-distro/containers"
+
+    for container in "$base"/*/rootfs; do
+        [ -d "$container" ] || continue
+
+        basename "$(dirname "$container")"
+    done
+}
+
+# Menghitung total distro terpasang
+count_installed() {
+    get_installed | wc -l | tr -d ' '
+}
+
+# Menampilkan distro yang sudah terpasang
+show_installed() {
+    local found=0
+    local distro
+
+    while IFS= read -r distro; do
+        [ -z "$distro" ] && continue
+
+        printf "║ %-23s ${GREEN}● Terpasang${RESET} ║\n" "$distro"
+
+        found=1
+    done < <(get_installed)
+
+    if [ "$found" -eq 0 ]; then
+        echo "║       Belum ada distro terpasang       ║"
+    fi
+}
+
+# ==========================================
+# INSTALASI DISTRO
+# ==========================================
+
+install_distro() {
+    local distro
+
+    echo
+    echo "Masukkan nama distro atau image."
+    echo
+    echo "Contoh:"
+    echo "  debian"
+    echo "  ubuntu"
+    echo "  alpine"
+    echo "  fedora"
+    echo "  menci/archlinuxarm"
+    echo
+
+    read -rp "Nama distro/image: " distro
+
+    if [ -z "$distro" ]; then
+        echo "Nama distro tidak boleh kosong."
+        return
+    fi
+
+    # Arch Linux ARM menggunakan repository khusus
+    case "$distro" in
+        arch|archlinuxarm)
+            distro="menci/archlinuxarm"
+            ;;
+    esac
+
+    # Menjalankan instalasi
+    proot-distro install "$distro"
+}
+
+# ==========================================
+# PENCARIAN DISTRO
+# ==========================================
+
+search_distro() {
+    local query
+
+    echo
+    read -rp "Nama distro/image yang dicari: " query
+
+    if [ -z "$query" ]; then
+        echo "Nama pencarian tidak boleh kosong."
+        return
+    fi
+
+    proot-distro search "$query"
+}
+
+# ==========================================
+# MENJALANKAN DISTRO
+# ==========================================
+
+run_distro() {
+    local distro
+
+    echo
+    echo "Distro yang sudah terpasang:"
+    echo
+
+    show_installed
+
+    echo
+    read -rp "Nama distro yang ingin dijalankan: " distro
+
+    if [ -z "$distro" ]; then
+        echo "Nama distro tidak boleh kosong."
+        return
+    fi
+
+    if is_installed "$distro"; then
+        echo
+        echo "Menjalankan $distro..."
+        proot-distro login "$distro"
+    else
+        echo "Distro belum terpasang atau nama tidak ditemukan."
+    fi
+}
+
+# ==========================================
+# MENGHAPUS DISTRO
+# ==========================================
+
+remove_distro() {
+    local distro
+    local konfirmasi
+
+    echo
+    echo "Distro yang sudah terpasang:"
+    echo
+
+    show_installed
+
+    echo
+    read -rp "Nama distro yang ingin dihapus: " distro
+
+    if [ -z "$distro" ]; then
+        echo "Nama distro tidak boleh kosong."
+        return
+    fi
+
+    if ! is_installed "$distro"; then
+        echo "Distro belum terpasang atau nama tidak ditemukan."
+        return
+    fi
+
+    echo
+    echo "PERINGATAN!"
+    echo "Container $distro akan dihapus."
+    echo "Semua data di dalam container akan hilang."
+    echo
+
+    read -rp "Yakin ingin menghapus? (y/N): " konfirmasi
+
+    case "$konfirmasi" in
+        y|Y)
+            proot-distro remove "$distro"
+            ;;
+        *)
+            echo "Penghapusan dibatalkan."
+            ;;
+    esac
+}
+
+# ==========================================
+# MENU UTAMA
+# ==========================================
+
+while true; do
+    clear
+
+    TOTAL=$(count_installed)
+
+    echo "╔══════════════════════════════════════╗"
+    echo "║created by angga       versi 1.0.0b   ║"
+    echo "║sponsor by angga     repository 2.6.0b║"
+    echo "╠══════════════════════════════════════╣"
+    echo "║   SELAMAT DATANG DI TOOLS-DISTRO     ║"
+    echo "╠══════════════════════════════════════╣"
+    echo "║       DISTRO YANG SUDAH TERPASANG    ║"
+    echo "╠══════════════════════════════════════╣"
+
+    show_installed
+
+    echo "╠══════════════════════════════════════╣"
+
+    printf "║ Total distro terpasang: %-14s ║\n" "$TOTAL"
+
+    echo "╠══════════════════════════════════════╣"
+    echo "║ [search]  Cari distro Linux          ║"
+    echo "║ [install] Install distro             ║"
+    echo "║ [run]     Jalankan distro            ║"
+    echo "║ [rm]      Hapus distro               ║"
+    echo "║ [list]    Detail distro              ║"
+    echo "║ [m]       Memory                     ║"
+    echo "║ [h]       Help                       ║"
+    echo "║ [q]       Exit                       ║"
+    echo "╚══════════════════════════════════════╝"
+
+    read -rp "tools-distro > " pilihan
+
+    case "$pilihan" in
+
+        search)
+            search_distro
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        install)
+            install_distro
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        run)
+            run_distro
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        rm)
+            remove_distro
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        list|LIST)
+            proot-distro list
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        m|M)
+            df -h /data
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        h|H)
+            echo
+            echo "CARA MENGGUNAKAN TOOLS-DISTRO"
+            echo
+            echo "search  : Mencari distro Linux"
+            echo "install : Memasang distro Linux"
+            echo "run     : Menjalankan distro"
+            echo "rm      : Menghapus distro"
+            echo "list    : Melihat daftar distro"
+            echo "m       : Melihat memory"
+            echo "q       : Keluar"
+            echo
+            echo "Contoh instalasi Alpine:"
+            echo "  install"
+            echo "  alpine"
+            echo
+            echo "Contoh instalasi Arch Linux ARM:"
+            echo "  install"
+            echo "  menci/archlinuxarm"
+            echo
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+        q|Q)
+            clear
+            exit 0
+            ;;
+
+        *)
+            # Memungkinkan nama distro langsung dipakai
+            if [ -n "$pilihan" ]; then
+
+                case "$pilihan" in
+                    arch|archlinuxarm)
+                        pilihan="menci/archlinuxarm"
+                        ;;
+                esac
+
+                if is_installed "$pilihan"; then
+                    echo "Distro ini sudah terpasang."
+                else
+                    proot-distro install "$pilihan"
+                fi
+
+            else
+                echo "Command not found."
+            fi
+
+            read -rp "Tekan Enter untuk kembali..."
+            ;;
+
+    esac
+done
